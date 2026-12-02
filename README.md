@@ -22,6 +22,7 @@ no pywal — just a clean bar, 10px gaps, and a few shell scripts.
 - [Install](#install)
 - [Supported distros](#supported-distros)
 - [First run](#first-run)
+- [Personal setup](#personal-setup)
 - [Keybindings](#keybindings)
 - [Polybar](#polybar)
 - [Themes](#themes)
@@ -38,11 +39,13 @@ no pywal — just a clean bar, 10px gaps, and a few shell scripts.
 
 ## What you get
 
-- **i3** — tiling window manager, `Alt` as the modifier, 10px inner gaps.
-- **polybar** — one slim 26px bar with workspaces, clock, keyboard layout,
-  network, volume, battery and a system tray.
-- **picom** — window compositor (shadows/fading/transparency) with a sensible
-  config already included.
+- **i3** — tiling window manager, `Alt` as the default modifier, 10px inner
+  gaps.
+- **polybar** — one slim bar (26px by default) with workspaces, clock, keyboard
+  layout, network, volume, battery and a system tray.
+- **picom** — window compositor. The default config is deliberately cheap
+  (shadows only, damage tracking); blur, fading and animations are opt-in via
+  `Alt+Shift+X` or `picom/picom-heavy.conf`.
 - **10 polybar themes** — `gray`, `white`, `black`, `nord`, `gruvbox`,
   `dracula`, `catppuccin`, `solarized`, `rose-pine`, `everforest`.
   Switching a theme recolors **polybar and rofi** together.
@@ -58,14 +61,17 @@ no pywal — just a clean bar, 10px gaps, and a few shell scripts.
 - **Window switcher and cheatsheet** — `Alt+Tab` lists open windows, and
   `Alt+Shift+/` shows a searchable list of every keybinding, generated from
   the i3 config.
-- **Quick toggles** — turn gaps, polybar, and picom on/off without editing
-  files or reloading i3.
+- **Quick toggles** — turn gaps, polybar, the compositor, and effects
+  (shadows/blur/animations) on/off without editing files or reloading i3.
 - **Floating dialogs** — file pickers, dialogs, `pavucontrol`, NetworkManager
   and Bluetooth settings float instead of tiling.
 - **Wallpaper switcher** — rofi picker, random mode, remembers the last image
   and restores it at login.
 - **Installer** — detects your distro, installs packages with `sudo` / `doas` /
   `run0`, backs up old configs, and symlinks everything into place.
+- **Personal setup** — `./setup.sh` adapts the defaults to your keyboard,
+  modifier, terminal and screen; `./doctor.sh` checks the result. Choices live
+  outside the repo, so updates keep them.
 
 The configs work on any distro with X11; only the package installation is
 distro-specific.
@@ -85,7 +91,7 @@ Packages used by the configs:
 | Bar | `polybar` |
 | Compositor | `picom` |
 | Launcher / menus / theme picker | `rofi` |
-| Terminal | `kitty` |
+| Terminal | `kitty` (or `foot`, `alacritty`, `xterm`) |
 | Wallpaper | `feh` or `xwallpaper` |
 | Wallpaper previews | Python Pillow, or `gdk-pixbuf-thumbnailer` |
 | Screenshots | `xfce4-screenshooter` (or `maim` + `slop`) |
@@ -125,21 +131,30 @@ The installer will:
    | `polybar/` | `~/.config/polybar` |
    | `picom/` | `~/.config/picom` |
    | `rofi/` | `~/.config/rofi` |
+   | `dunst/` | `~/.config/dunst` |
    | `i3/scripts/wallpaper.sh` | `~/.local/bin/wallpaper` |
-   | `wallpapers/*` | `~/Pictures/wall/` (copied, not symlinked) |
+   | `setup.sh` | `~/.local/bin/i3dots-setup` |
+   | `doctor.sh` | `~/.local/bin/i3dots-doctor` |
 
 4. Makes the shell scripts executable.
 5. Creates the default theme (`gray`) on first run.
+6. Offers the per-user setup wizard (modifier, keyboard, terminal, bar, theme).
+7. Copies `wallpapers/*` into your wallpaper folder (default
+   `~/Pictures/wall`; copied, not symlinked).
 
 Because the configs are **symlinked**, editing `~/.config/i3/config` edits
 `~/i3dots/i3/config` and vice versa. That makes the repo your live config.
+Personal choices are kept in separate generated files (see
+[Personal setup](#personal-setup)), so they never dirty the repo.
 
 ### Installer options
 
 ```sh
-./install.sh              # install packages + link configs
+./install.sh              # install packages + link configs + offer setup
 ./install.sh --no-deps    # link configs only
 ./install.sh --deps-only  # install packages only
+./install.sh --setup      # force the setup wizard
+./install.sh --no-setup   # skip the setup wizard
 ./install.sh --help
 ```
 
@@ -200,15 +215,76 @@ Add `exec i3` to `~/.xinitrc` if you start X manually.
 
 ---
 
+## Personal setup
+
+The configs ship with sensible defaults, but most people want their own
+keyboard layout, modifier, or terminal. Run:
+
+```sh
+./setup.sh          # or: i3dots-setup
+```
+
+It asks for:
+
+| Setting | Default |
+| --- | --- |
+| Keyboard layout(s) | `us` |
+| Layout switch option | `grp:win_space_toggle` |
+| Modifier | `Alt` (or `Super`) |
+| Terminal | detected, else `kitty` |
+| Bar height / font size | `26` / `9` |
+| Battery module | shown only if a battery is found |
+| Wallpaper folder | `~/Pictures/wall` |
+| Default theme | current theme, else `gray` |
+
+Press Enter to keep the value in brackets. The wizard is safe to re-run: it
+shows your current values as the defaults.
+
+Your answers are written to files **outside the repo**, so updates never
+overwrite them:
+
+| File | Used by |
+| --- | --- |
+| `~/.config/i3dots/settings.sh` | `launch.sh`, `wallpaper.sh`, `scratchpad.sh`, `keyboard.sh` |
+| `~/.config/i3/local.conf` | i3 (modifier and terminal, via `include`) |
+| `~/.config/rofi-local.rasi` | rofi's terminal |
+
+Non-interactive use (for scripts or a fresh machine):
+
+```sh
+./setup.sh --yes
+./setup.sh --layout us,ru --mod super --terminal foot \
+           --bar-height 30 --bar-font 10 --theme nord --no-battery
+./setup.sh --help
+```
+
+`./install.sh --setup` forces the wizard; `./install.sh --no-setup` skips it.
+On a first run with a terminal, the installer offers to start it.
+
+### Doctor
+
+Check your installation at any time:
+
+```sh
+./doctor.sh         # or: i3dots-doctor
+```
+
+It checks required commands, config symlinks, that i3/rofi configs parse, the
+active theme, the wallpaper folder, and whether polybar/picom/dunst are
+running. Add `i3dots-doctor` to your `PATH` if you want to run it by name.
+
+---
+
 ## Keybindings
 
-The modifier is **Alt**. (`Mod1`; change `set $mod` if you prefer Super/Win.)
+The modifier is **Alt** by default. (`Mod1`; run `./setup.sh` and choose
+`Super` to use the Windows key instead.)
 
 ### Applications
 
 | Keys | Action |
 | --- | --- |
-| `Alt+Enter` | Terminal (`kitty`) |
+| `Alt+Enter` | Terminal (configured in `setup.sh`) |
 | `Alt+D` | App launcher (`rofi -show drun`) |
 | `Alt+Tab` | Window switcher (`rofi -show window`) |
 | ``Alt+` `` | Toggle floating scratchpad terminal |
@@ -269,6 +345,7 @@ Press `Enter`, `Escape`, or `Alt+R` to leave.
 | `Alt+Shift+G` | Toggle gaps |
 | `Alt+Shift+B` | Show/hide polybar |
 | `Alt+Shift+P` | Compositor on/off (for games, screen sharing) |
+| `Alt+Shift+X` | Cycle effects: light → off → full |
 | `Alt+Shift+M` / `Alt+Shift+N` | Volume up / down |
 | `XF86AudioRaiseVolume` / `LowerVolume` | Volume keys |
 | `XF86AudioMute` / `XF86AudioMicMute` | Mute speaker / microphone |
@@ -286,11 +363,16 @@ The bar is intentionally minimal and icon-free:
 - **Right:** keyboard layout, network, volume, battery, system tray
   - Keyboard layout: current XKB group (`us` / `ru`); follows `setxkbmap`
   - Network: prints the Wi-Fi SSID, interface name, or `offline`
-  - Volume: **scroll** to change volume, **left-click** to mute
+  - Volume: **scroll** to change, **left-click** to mute; updates instantly via
+    `pactl subscribe`, uses `wpctl` (PipeWire) as a fallback, and stays visible
+    as `vol` if the audio server is briefly unavailable
   - Battery: shows `82%`, or `82% +` while charging; hidden if there is no battery
 
-The network and battery modules use small scripts, so the same config works on
-laptops and desktops without editing.
+The network, volume and battery modules use small scripts, so the same config
+works on laptops and desktops, on PulseAudio and PipeWire, without editing.
+The volume module is a `custom/script` on purpose: `internal/pulseaudio` can
+make polybar drop the label (or fail to build the bar) on NixOS/Void when the
+sink or libpulse support is missing.
 
 Files:
 
@@ -302,6 +384,7 @@ polybar/
 ├── scripts/
 │   ├── battery.sh      # auto-detects the battery
 │   ├── network.sh      # auto-detects the active interface
+│   ├── volume.sh       # PulseAudio/PipeWire volume with a fallback label
 │   └── theme.sh        # theme switcher
 └── themes/             # 10 themes
 ```
@@ -317,6 +400,36 @@ Reload after manual edits:
 `tray-position = right` is enabled, so NetworkManager's `nm-applet` has
 somewhere to live. If you don't use a tray, set `tray-position = none` in
 `polybar/config.ini`.
+
+---
+
+## Performance and effects
+
+The defaults are tuned to stay light on old laptops and VMs:
+
+- **picom** ships a cheap config: GLX with `use-damage = true`, small shadows,
+  and **no blur, fading or animations**. `use-damage = false` (the old default)
+  forced a full-screen repaint every frame; that was the main source of CPU
+  load.
+- **Polybar** polls the clock every 10s, the battery every 60s, and avoids the
+  `internal/pulseaudio` module (see above). The bar uses `wm-restack = i3` so
+  i3 keeps it stacked correctly instead of letting it lag behind windows.
+
+Effects are switchable at runtime with `Alt+Shift+X`, which cycles:
+
+| Mode | What runs |
+| --- | --- |
+| `light` (default) | shadows only |
+| `off` | bare compositor (no shadows/blur/fading), still tear-free |
+| `full` | blur, fading and window animations |
+
+The state is kept in `~/.cache/i3-dots/effects`, so it survives reloads. To use
+full effects permanently, run `toggle.sh effects` twice, or copy
+`picom/picom-heavy.conf` over `picom/picom.conf`. To stop compositing entirely,
+use `Alt+Shift+P`.
+
+If the bar still feels heavy, set `tray-position = none` and remove modules you
+don't need from `modules-right` in `polybar/config.ini`.
 
 ---
 
@@ -470,8 +583,10 @@ Scripts: `i3/scripts/notifyd.sh`, `i3/scripts/notify-position.sh`.
 
 ## Wallpapers
 
-Wallpapers live in **`~/Pictures/wall`**. The installer copies everything from
-`~/i3dots/wallpapers/` there, skipping files that already exist.
+Wallpapers live in **`~/Pictures/wall`** by default. The installer copies
+everything from `~/i3dots/wallpapers/` there, skipping files that already exist.
+Run `./setup.sh` to use a different folder; the choice is stored in
+`WALLPAPER_DIR` in `~/.config/i3dots/settings.sh`.
 
 Usage:
 
@@ -515,24 +630,29 @@ cp ~/Pictures/wall/* ~/i3dots/wallpapers/
 ```
 i3dots/
 ├── install.sh                  # installer
+├── setup.sh                    # per-user setup wizard (modifier, keyboard…)
+├── doctor.sh                   # installation checks
 ├── README.md
 ├── i3/
 │   ├── config                  # i3 window manager config
 │   └── scripts/
 │       ├── cheatsheet.sh       # searchable keybinding list
+│       ├── keyboard.sh         # applies the configured layout
 │       ├── lock.sh             # lock screen (theme color)
 │       ├── notify-position.sh  # notification position picker
 │       ├── notifyd.sh          # starts dunst at login
 │       ├── picom-guard.sh      # start picom only if absent
+│       ├── picom-config.sh     # pick light/full/off picom config
 │       ├── powermenu.sh        # rofi power menu
 │       ├── scratchpad.sh       # floating scratchpad terminal
 │       ├── screenshot.sh       # screenshots + clipboard
-│       ├── toggle.sh           # gaps / polybar / picom toggles
+│       ├── toggle.sh           # gaps / polybar / picom / effects toggles
 │       └── wallpaper.sh        # wallpaper picker with previews
 ├── dunst/
 │   └── dunstrc                 # notification config (position, colors)
 ├── picom/
-│   └── picom.conf              # compositor config
+│   ├── picom.conf              # lightweight default (shadows only)
+│   └── picom-heavy.conf        # opt-in blur + fading + animations
 ├── polybar/
 │   ├── config.ini
 │   ├── launch.sh
@@ -540,6 +660,7 @@ i3dots/
 │   ├── scripts/
 │   │   ├── battery.sh
 │   │   ├── network.sh
+│   │   ├── volume.sh           # PulseAudio/PipeWire volume with fallback
 │   │   └── theme.sh            # theme switcher (polybar + rofi + dunst)
 │   └── themes/                 # 10 color themes + wallpapers.conf
 ├── rofi/
@@ -555,14 +676,18 @@ i3dots/
 
 Some common edits:
 
-- **Change the modifier** — in `i3/config`, replace `set $mod Mod1` with
-  `set $mod Mod4` to use the Windows/Super key.
+- **Change the modifier** — run `./setup.sh` and choose `Super`, or edit
+  `set $mod Mod4` in `~/.config/i3/local.conf`.
 - **Gaps** — `gaps inner 10` and `gaps outer 5` in `i3/config`.
-- **Bar height/font** — `height` and `font-0` in `polybar/config.ini`.
+- **Bar height/font** — run `./setup.sh`, or set `BAR_HEIGHT` / `BAR_FONT` in
+  `~/.config/i3dots/settings.sh`.
 - **Bar contents** — `modules-left`, `modules-center`, `modules-right` in
-  `polybar/config.ini`.
-- **Keyboard layout** — the line
-  `setxkbmap -layout us,ru -option 'grp:win_space_toggle'` in `i3/config`.
+  `polybar/config.ini`. The battery module is appended by `launch.sh` based on
+  `BAR_BATTERY` in `settings.sh`.
+- **Keyboard layout** — run `./setup.sh`, or set `KBD_LAYOUT` and
+  `KBD_OPTIONS` in `~/.config/i3dots/settings.sh` (`keyboard.sh` applies them).
+- **Terminal** — run `./setup.sh`, or set `TERMINAL` in `settings.sh` and
+  `$term` in `~/.config/i3/local.conf`.
 - **Autostart programs** — the `exec` lines at the top of `i3/config`.
 - **Add a theme** — copy a file from `polybar/themes/`, edit the colors.
   `theme.sh` also regenerates the rofi and dunst palettes from it.
@@ -577,8 +702,8 @@ Some common edits:
   `rofi/wallpaper.rasi`.
 - **Power menu entries** — `i3/scripts/powermenu.sh`.
 - **Screenshot behavior** — `i3/scripts/screenshot.sh`.
-- **Scratchpad app** — edit the `kitty --class scratchpad` line in
-  `i3/scripts/scratchpad.sh` to use a different terminal.
+- **Scratchpad app** — set `TERMINAL` in `~/.config/i3dots/settings.sh` (or run
+  `./setup.sh`).
 - **Toggle gaps values** — `i3/scripts/toggle.sh` and the `gaps` lines in
   `i3/config`.
 - **Cheatsheet text** — it is generated from `bindsym` lines in `i3/config`,
@@ -603,6 +728,27 @@ polybar main -c ~/.config/polybar/config.ini
 
 A common cause is a missing theme file; run
 `~/.config/polybar/scripts/theme.sh gray`.
+
+**Polybar is laggy or the workspace labels vanish (NixOS, Void).**
+Make sure the bar is running from `polybar/launch.sh` (which uses
+`wm-restack = i3`) rather than a bare `polybar` call. If it still lags, set
+`tray-position = none` and drop unused modules from `modules-right`. A bar
+process that was killed by a failing module disappears completely; the shipped
+config avoids the most common cause by not using `internal/pulseaudio`.
+
+**The volume module disappears or shows `vol`.**
+This is intentional: `polybar/scripts/volume.sh` keeps a label instead of
+letting polybar drop the module. `vol` means neither `pactl` nor `wpctl` could
+reach an audio server at that moment (PipeWire/PulseAudio restarting, or no
+session bus). The label recovers by itself within a couple of seconds. Install
+`pulseaudio-utils` (`pactl`) or `wireplumber`/`pipewire` (`wpctl`) for full
+controls.
+
+**The desktop feels heavy / fans spin up.**
+Press `Alt+Shift+X` until the notification says **Effects: off**, or
+`Alt+Shift+P` to stop the compositor. The default config already has no blur or
+animations; if you copied `picom-heavy.conf` into place, switch back to
+`picom/picom.conf`.
 
 **No tray icons / NetworkManager icon.**
 `nm-applet` must be running (`exec --no-startup-id nm-applet`). Make sure
@@ -633,7 +779,9 @@ battery name is unusual. The module hides itself when it can't find one.
 The script needs the `ip` command (iproute2). Wi-Fi names also need `nmcli`.
 
 **Volume keys do nothing.**
-`pactl` must be installed and an audio server (PulseAudio/PipeWire) running.
+The keys call `polybar/scripts/volume.sh`, which uses `pactl` (PulseAudio) or
+`wpctl` (PipeWire). Install `pulseaudio-utils` or `wireplumber`/`pipewire`. If
+the bar shows `vol`, no audio server is reachable at that moment.
 
 **Screenshots fail.**
 Install `xfce4-screenshooter` (preferred) or `maim` + `slop`. For window
@@ -668,22 +816,29 @@ dunst -config ~/.config/dunst/dunstrc
 the `# >>> i3dots theme` markers are still present, then run
 `dunstctl reload`.
 
-**The keyboard layout module is empty.**
-Polybar's `internal/xkeyboard` reads the XKB state; check that `setxkbmap` is
-installed and that the `setxkbmap` autostart line in `i3/config` runs. If you
-use a different layout toggle, adjust that line.
+**The keyboard layout module is empty (or my layout/modifier didn't change).**
+Run `./setup.sh`, choose the layout, then reload i3 (`Alt+Shift+C`). The
+settings are applied by `i3/scripts/keyboard.sh` from
+`~/.config/i3dots/settings.sh`; check that file if you edited it by hand.
+`setxkbmap` must be installed and `keyboard.sh` must be executable.
+
+**I ran setup but nothing changed.**
+Some settings need a reload/restart: i3 for the modifier, terminal and layout
+(`Alt+Shift+C`); `polybar/launch.sh` for the bar; `theme.sh <name>` for the
+theme. `./doctor.sh` reports missing files and parse errors.
 
 **The scratchpad does not appear.**
-The scratchpad script launches `kitty`, so make sure kitty is installed. To
-use another terminal, edit `i3/scripts/scratchpad.sh`; keep the
-`--class scratchpad` argument so the window can be identified.
+The scratchpad launches the terminal set in `TERMINAL` (default `kitty`). Make
+sure that terminal is installed, or re-run `./setup.sh`. The window is
+identified by the `scratchpad` class, so keep the class arguments in
+`i3/scripts/scratchpad.sh` if you customize it further.
 
 **Selecting a screenshot region blurs the whole screen.**
 Screenshot tools create a fullscreen transparent overlay while you select an
 area, and picom was blurring the desktop behind it. `xfce4-screenshooter` and
-`slop` are already excluded from blur in `picom/picom.conf`. If you use another
-tool (flameshot, maim, spectacle…), add its window class to
-`blur-background-exclude`, e.g.:
+`slop` are already excluded from blur in `picom/picom-heavy.conf` (the default
+config does not blur at all). If you use another tool (flameshot, maim,
+spectacle…), add its window class to `blur-background-exclude`, e.g.:
 
 ```ini
 "class_g *= 'flameshot'"
@@ -702,7 +857,10 @@ This setup is X11-only. Use an Xorg session, or look for Wayland equivalents
 ## Uninstall
 
 ```sh
-rm ~/.config/i3 ~/.config/polybar ~/.config/picom ~/.config/rofi ~/.config/dunst ~/.local/bin/wallpaper
+rm ~/.config/i3 ~/.config/polybar ~/.config/picom ~/.config/rofi ~/.config/dunst \
+   ~/.local/bin/wallpaper ~/.local/bin/i3dots-setup ~/.local/bin/i3dots-doctor
+rm -rf ~/.config/i3dots
+rm -f ~/.config/i3/local.conf ~/.config/rofi-local.rasi
 ```
 
 Then restore your old configs from the newest `~/.dotfiles-backup-*` directory:
@@ -723,8 +881,8 @@ Wallpapers in `~/Pictures/wall` and the `~/i3dots` folder are not removed.
 ## Notes
 
 - Everything is X11; there is no Wayland support.
-- The configs assume a US/RU keyboard layout toggle on `Super+Space`; edit the
-  `setxkbmap` line if that's not you.
+- The default keyboard layout is plain US; run `./setup.sh` to set your own
+  layouts and toggle key (the config no longer assumes a US/RU layout).
 - Tested on Gentoo with i3 4.25, polybar, picom, rofi and elogind.
 - No icon fonts and no pywal — just shell scripts, polybar and plain text.
   The built-in theme engine generates the rofi palette from the same theme file.

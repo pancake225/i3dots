@@ -14,6 +14,7 @@ BACKUP_DIR="$HOME/.dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
 
 WITH_DEPS=1
 DEPS_ONLY=0
+SETUP=auto
 
 usage() {
 	cat <<EOF
@@ -21,6 +22,8 @@ Usage: ./install.sh [option]
   (no option)    install packages and link configs
   --no-deps      only link configs
   --deps-only    only install packages
+  --setup        run the interactive per-user setup
+  --no-setup     skip the per-user setup
   -h, --help     show this help
 EOF
 }
@@ -29,6 +32,8 @@ while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--no-deps) WITH_DEPS=0 ;;
 		--deps-only) DEPS_ONLY=1 ;;
+		--setup) SETUP=1 ;;
+		--no-setup) SETUP=0 ;;
 		-h|--help) usage; exit 0 ;;
 		*) echo "unknown option: $1" >&2; usage >&2; exit 1 ;;
 	esac
@@ -144,21 +149,29 @@ link() {
 
 install_wallpapers() {
 	local src="$DOTS/wallpapers"
+	local settings="$CONFIG_DIR/i3dots/settings.sh"
+	local dest_dir="$WALL_DIR"
 	local f dest copied=0
 
-	mkdir -p "$WALL_DIR"
+	if [[ -r "$settings" ]]; then
+		# shellcheck disable=SC1090
+		. "$settings"
+		dest_dir="${WALLPAPER_DIR:-$WALL_DIR}"
+	fi
+
+	mkdir -p "$dest_dir"
 	[[ -d "$src" ]] || return 0
 
 	for f in "$src"/*; do
 		[[ -f "$f" ]] || continue
-		dest="$WALL_DIR/$(basename "$f")"
+		dest="$dest_dir/$(basename "$f")"
 		[[ -e "$dest" ]] && continue
 		cp -p "$f" "$dest"
 		copied=$((copied + 1))
 	done
 
 	if ((copied > 0)); then
-		echo "    copied $copied wallpaper(s) to $WALL_DIR"
+		echo "    copied $copied wallpaper(s) to $dest_dir"
 	fi
 }
 
@@ -170,15 +183,17 @@ link_configs() {
 	link "$DOTS/rofi" "$CONFIG_DIR/rofi"
 	link "$DOTS/dunst" "$CONFIG_DIR/dunst"
 	link "$DOTS/i3/scripts/wallpaper.sh" "$BIN_DIR/wallpaper"
+	link "$DOTS/setup.sh" "$BIN_DIR/i3dots-setup"
+	link "$DOTS/doctor.sh" "$BIN_DIR/i3dots-doctor"
 
 	echo "==> Setting permissions"
 	chmod +x "$DOTS/install.sh" \
+		"$DOTS/setup.sh" \
+		"$DOTS/doctor.sh" \
 		"$DOTS/i3/scripts/"*.sh \
 		"$DOTS/polybar/launch.sh" \
 		"$DOTS/polybar/scripts/"*.sh
 
-	echo "==> Installing wallpapers"
-	install_wallpapers
 	[[ -f "$DOTS/polybar/theme.ini" ]] || cp "$DOTS/polybar/themes/gray.ini" "$DOTS/polybar/theme.ini"
 
 	if [[ -n "$BACKUP_DIR" && -d "$BACKUP_DIR" ]]; then
@@ -189,14 +204,54 @@ link_configs() {
 check_missing() {
 	local missing=()
 	local cmd
-	for cmd in i3 polybar picom rofi kitty feh xfce4-screenshooter dex \
-		xss-lock i3lock nm-applet setxkbmap pactl nmcli ip; do
+	local settings="$CONFIG_DIR/i3dots/settings.sh"
+	local term="kitty"
+
+	if [[ -r "$settings" ]]; then
+		# shellcheck disable=SC1090
+		. "$settings"
+		term="${TERMINAL:-kitty}"
+	fi
+
+	for cmd in i3 polybar picom rofi "$term" feh xfce4-screenshooter dex \
+		xss-lock i3lock nm-applet setxkbmap nmcli ip; do
 		command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
 	done
+
+	# Volume works with either PulseAudio (pactl) or PipeWire (wpctl).
+	if ! command -v pactl >/dev/null 2>&1 && ! command -v wpctl >/dev/null 2>&1; then
+		missing+=("pactl or wpctl")
+	fi
 
 	if ((${#missing[@]} > 0)); then
 		echo "!! Missing commands: ${missing[*]}" >&2
 		echo "   Run ./install.sh without --no-deps, or install them manually." >&2
+	fi
+}
+
+run_setup() {
+	if [[ "$SETUP" == "auto" ]]; then
+		if [[ -t 0 && -t 1 ]]; then
+			local answer
+			read -r -p "==> Run the per-user setup now? [Y/n] " answer || answer=""
+			case "$answer" in
+				[Nn]*) SETUP=0 ;;
+				*) SETUP=1 ;;
+			esac
+		else
+			SETUP=0
+		fi
+	fi
+
+	if [[ "$SETUP" != "1" ]]; then
+		return 0
+	fi
+
+	echo "==> Per-user setup"
+	if [[ -t 0 ]]; then
+		"$DOTS/setup.sh"
+	else
+		"$DOTS/setup.sh" --yes
 	fi
 }
 
@@ -209,7 +264,18 @@ if ((DEPS_ONLY)); then
 fi
 
 link_configs
+run_setup
+echo "==> Installing wallpapers"
+install_wallpapers
 check_missing
+
+settings="$CONFIG_DIR/i3dots/settings.sh"
+wall_dir="$WALL_DIR"
+if [[ -r "$settings" ]]; then
+	# shellcheck disable=SC1090
+	. "$settings"
+	wall_dir="${WALLPAPER_DIR:-$WALL_DIR}"
+fi
 
 cat <<EOF
 
@@ -219,8 +285,10 @@ Next steps:
   i3-msg reload        # or press Alt+Shift+C
   polybar              # restart the bar (installer already linked it)
 
+Personalize: ./setup.sh        (modifier, keyboard, terminal, bar, theme)
+Check setup: ./doctor.sh
 Themes:      ~/i3dots/polybar/themes  (10 themes)
 Switch:      Alt+Shift+T, or: polybar/scripts/theme.sh <name>
-Wallpapers:  ~/Pictures/wall (copied from ~/i3dots/wallpapers)
-Pick one:    Alt+Shift+W (random), or run: wallpaper
+Wallpapers:  $wall_dir (copied from ~/i3dots/wallpapers)
+Pick one:    Alt+Shift+Q (preview menu), Alt+Shift+W (random)
 EOF
